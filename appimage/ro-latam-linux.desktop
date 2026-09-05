@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ragnarok Online LATAM
+Comment=Ragnarok Online LATAM on Linux via GE-Proton
+Exec=AppRun
+Icon=ro-latam-linux
+Categories=Game;
+Terminal=true

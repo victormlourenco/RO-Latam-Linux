@@ -10,3 +10,7 @@
 
 # Originals saved before patching wintrust.dll in place
 *.proton-orig
+
+# AppImage build output and staging (rebuilt by appimage/build.sh)
+/RO-Latam-Linux-x86_64.AppImage
+/appimage/build/

@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+
+HERE="$(dirname "$(readlink -f "$0")")"
+APPDIR="${APPDIR:-$HERE}"
+TOOLS_DIR="$APPDIR/tools"
+BASE="${RO_LATAM_DATA_DIR:-$HOME/.local/share/ro-latam-linux}"
+mkdir -p "$BASE"
+
+source "$TOOLS_DIR/common.sh"
+
+install_proton
+patch_wintrust
+setup_wine_env
+ensure_wine_prefix
+
+if game_installed; then
+    echo "==> game already installed at $GAME_DIR"
+else
+    install_client
+    echo "==> installation complete at $GAME_DIR"
+fi
+
+launch_game

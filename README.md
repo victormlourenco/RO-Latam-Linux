@@ -16,12 +16,18 @@ game. Nothing is installed system-wide.
 Both scripts wait for Return before closing on error, so you can read what
 went wrong.
 
+Alternatively, `make` packages both scripts into a single portable
+`RO-Latam-Linux-x86_64.AppImage` — see [AppImage](#appimage) below.
+
 ## Requirements
 
 - x86_64 Linux with a Vulkan-capable GPU and driver (GE-Proton's Wine and
   DXVK both need it)
 - python3 (used to patch `wintrust.dll`)
 - ~10 GB free disk space (GE-Proton + the extracted client)
+- zenity (optional) — shows a progress dialog for the GE-Proton and client
+  downloads when a display is available; falls back to curl's plain-text
+  progress bar without it
 
 ## First-time setup
 
@@ -51,11 +57,29 @@ CLIENT_URL="https://ro1patch.gnjoylatam.com/LIVE/client/<build>.tar" ./install.s
 
 ## The scripts
 
+### `tools/common.sh`
+
+Shared functions used by `install.sh`, `run.sh`, and `appimage/AppRun`, so
+the install/patch/launch logic exists in exactly one place instead of
+being copied across all three. A caller sets `TOOLS_DIR` (where
+`patch_wintrust.py`/`steam_stub/` live) and `BASE` (where GE-Proton, the
+wine prefix, and the game get installed) before sourcing it, then calls
+whichever of its functions it needs: `install_proton`, `patch_wintrust`,
+`setup_wine_env`, `ensure_wine_prefix`, `game_installed`, `install_client`,
+and `launch_game`. `install.sh` and `run.sh` both set `TOOLS_DIR`/`BASE` to
+the repo checkout; `AppRun` splits them, since its own contents are
+read-only (see [AppImage](#appimage)).
+
 ### `install.sh`
 
 - Skips the GE-Proton download if `GE-Proton<version>-x86_64/files/bin/wine`
   already exists. Otherwise downloads with resume enabled, checks the
   sha512sum, extracts, and deletes the tarball.
+- Both downloads show a zenity progress dialog when `zenity` and a display
+  are available, tracking the destination file's size against the known
+  total rather than parsing curl's own progress bar (which resets its
+  percentage relative to the remaining bytes on a resumed download).
+  Without `zenity`/a display it's curl's normal terminal progress bar.
 - Patches `wintrust.dll` in the extracted GE-Proton. If the Wine prefix
   already existed from a previous run, also re-patches the copies inside it
   — `wineboot` copies these builtins into the prefix at creation time, so an
@@ -78,12 +102,13 @@ CLIENT_URL="https://ro1patch.gnjoylatam.com/LIVE/client/<build>.tar" ./install.s
 
 ### `run.sh`
 
-Launches the game. Before starting it symlinks `tools/steam_stub/steam_stub.exe`
-into the prefix as `steam.exe` (see below) and symlinks GE-Proton's
-`libvkd3d-*.dll` files into the prefix's `system32`/`syswow64`.
-`wined3d.dll` imports these at load time; they're real PE DLLs rather than
-Wine's shimmed builtins, so they have to exist as actual files in the
-prefix rather than just being reachable via `WINEDLLPATH`.
+Checks that GE-Proton and the game are present, then calls `common.sh`'s
+`launch_game`: symlinks `tools/steam_stub/steam_stub.exe` into the prefix
+as `steam.exe` and symlinks GE-Proton's `libvkd3d-*.dll` files into the
+prefix's `system32`/`syswow64`. `wined3d.dll` imports these at load time;
+they're real PE DLLs rather than Wine's shimmed builtins, so they have to
+exist as actual files in the prefix rather than just being reachable via
+`WINEDLLPATH`.
 
 ### `tools/steam_stub`
 
@@ -121,17 +146,67 @@ python3 tools/patch_wintrust.py status
 python3 tools/patch_wintrust.py restore
 ```
 
+## AppImage
+
+`make` (or `appimage/build.sh` directly) packages the launcher as a single
+portable `RO-Latam-Linux-x86_64.AppImage`, for handing to someone who
+doesn't want to clone the repo and run two shell scripts:
+
+```sh
+make
+./RO-Latam-Linux-x86_64.AppImage
+```
+
+The `Makefile` just wraps `appimage/build.sh`, rebuilding only when
+`AppRun`, the desktop file/icon, or anything under `tools/` has changed.
+`make clean` removes the built AppImage and the staging `appimage/build/`
+directory (which also holds the cached `appimagetool` download).
+
+The AppImage only bundles the small, static pieces — `AppRun`, all of
+`tools/` (`common.sh`, `patch_wintrust.py`, `steam_stub.exe`) — since its
+own contents are read-only and mounted at a throwaway path each launch.
+GE-Proton and the game client still can't live inside it, so `AppRun`
+calls the same `common.sh` functions `install.sh` and `run.sh` do, merged
+into one entry point that downloads them into
+`~/.local/share/ro-latam-linux/` on first launch (override with
+`RO_LATAM_DATA_DIR`) and just plays on every launch after that. Everything
+else — the GE-Proton download/checksum, the `wintrust.dll` patch, the
+client download/verify/extract, the `vkd3d`/`steam.exe` symlinking — works
+exactly like `install.sh`/`run.sh`, just against that directory instead of
+the repo checkout. `GE_PROTON_VERSION`, `GE_PROTON_URL`, and `CLIENT_URL`
+still work as overrides, same as with `install.sh`.
+
+Since the AppImage is typically launched by double-clicking rather than
+from a terminal, the zenity progress dialog for the two downloads (see
+`install.sh` above) matters most here — install `zenity` if you want that
+instead of the terminal-only fallback.
+
+`build.sh` downloads `appimagetool` into `appimage/build/` (gitignored,
+cached across builds) the first time it runs, then assembles
+`appimage/build/AppDir/` from `appimage/AppRun`,
+`appimage/ro-latam-linux.desktop`, `appimage/ro-latam-linux.png`, and a
+copy of `tools/`. The icon is a placeholder — swap
+`appimage/ro-latam-linux.png` for something better whenever you like.
+
 ## Layout
 
 ```
+Makefile                     make / make clean build the AppImage
 GE-Proton<version>-x86_64/   downloaded GE-Proton build — Wine, bundled DXVK and vkd3d
 wine/                        the Wine prefix; game installs to drive_c/Gravity/Ragnarok
 downloads/                   client tarball while installing; removed when done
 tools/
+  common.sh        shared install/patch/launch functions (see The scripts)
   steam_stub/
     steam_stub.exe   Steam stub — linked into the prefix as steam.exe
     steam_stub.c     source for the stub
   patch_wintrust.py
+appimage/
+  build.sh                  builds RO-Latam-Linux-x86_64.AppImage
+  AppRun                    combined install+run entry point for the AppImage
+  ro-latam-linux.desktop
+  ro-latam-linux.png        placeholder icon
+  build/                    appimagetool + staging AppDir (gitignored)
 ```
 
 ## Troubleshooting
