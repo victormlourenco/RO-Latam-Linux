@@ -1,0 +1,12 @@
+# Wine prefix and the installed game (~5.7 GB, recreated by install.sh)
+/wine/
+
+# Client tarball while installing (removed automatically when it finishes)
+/downloads/
+
+# GE-Proton build, downloaded and extracted automatically by install.sh
+/GE-Proton*-x86_64/
+/GE-Proton*.tar.gz
+
+# Originals saved before patching wintrust.dll in place
+*.proton-orig
