@@ -6,6 +6,9 @@ SOURCES := appimage/AppRun \
            appimage/build.sh \
            tools/common.sh \
            tools/patch_wintrust.py \
+           tools/bcrypt/original.sha256 \
+           tools/bcrypt/i386-windows/bcrypt.dll \
+           tools/bcrypt/x86_64-windows/bcrypt.dll \
            tools/steam_stub/steam_stub.exe
 
 .PHONY: all appimage clean

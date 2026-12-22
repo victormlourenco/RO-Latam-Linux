@@ -10,6 +10,7 @@ source "$TOOLS_DIR/common.sh"
 
 install_proton
 patch_wintrust
+patch_bcrypt
 setup_wine_env
 ensure_wine_prefix
 install_client

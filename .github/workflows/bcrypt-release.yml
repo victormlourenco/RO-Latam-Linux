@@ -1,0 +1,52 @@
+name: bcrypt release
+
+on:
+  push:
+    tags: ["bcrypt-v*"]
+  pull_request:
+    paths: ["tools/bcrypt/**", ".github/workflows/bcrypt-release.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf flex bison gcc-mingw-w64-i686 \
+            gcc-mingw-w64-x86-64 libgnutls28-dev
+      - name: Build
+        run: tools/bcrypt/build.sh "$PWD/dist"
+      - name: Package
+        run: |
+          cp tools/bcrypt/rsa-keylength.patch tools/bcrypt/original.sha256 dist/
+          tar -czf bcrypt-GE-Proton11-19.tar.gz -C dist .
+          sha256sum bcrypt-GE-Proton11-19.tar.gz > bcrypt-GE-Proton11-19.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bcrypt-GE-Proton11-19
+          path: bcrypt-GE-Proton11-19.tar.gz*
+
+  release:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bcrypt-GE-Proton11-19
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" bcrypt-GE-Proton11-19.tar.gz* \
+            --verify-tag --title "bcrypt.dll for GE-Proton11-19 ($GITHUB_REF_NAME)" \
+            --notes "Wine fix: BCryptGetProperty(KeyLength) for RSA keys. Built from source by tools/bcrypt/build.sh."

@@ -8,7 +8,7 @@
 /GE-Proton*-x86_64/
 /GE-Proton*.tar.gz
 
-# Originals saved before patching wintrust.dll in place
+# Originals saved before patching DLLs in place
 *.proton-orig
 
 # AppImage build output and staging (rebuilt by appimage/build.sh)
