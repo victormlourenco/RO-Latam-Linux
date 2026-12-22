@@ -38,6 +38,7 @@ cp "$APPIMAGE_DIR/ro-latam-linux.png" "$APPDIR/ro-latam-linux.png"
 
 cp "$ROOT/tools/common.sh" "$APPDIR/tools/common.sh"
 cp "$ROOT/tools/patch_wintrust.py" "$APPDIR/tools/patch_wintrust.py"
+cp -r "$ROOT/tools/bcrypt" "$APPDIR/tools/bcrypt"
 cp -r "$ROOT/tools/steam_stub" "$APPDIR/tools/steam_stub"
 
 echo "==> running appimagetool"

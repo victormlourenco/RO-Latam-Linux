@@ -1,0 +1,40 @@
+diff --git a/dlls/bcrypt/bcrypt_main.c b/dlls/bcrypt/bcrypt_main.c
+index 1d70a29..493793c 100644
+--- a/dlls/bcrypt/bcrypt_main.c
++++ b/dlls/bcrypt/bcrypt_main.c
+@@ -903,6 +903,18 @@ static NTSTATUS get_key_property( const struct key *key, const WCHAR *prop, UCHA
+     case ALG_ID_DH:
+         return get_dh_property( key, prop, buf, size, ret_size );
+ 
++    case ALG_ID_RSA:
++    case ALG_ID_RSA_SIGN:
++        if (!wcscmp( prop, BCRYPT_KEY_LENGTH ))
++        {
++            *ret_size = sizeof(DWORD);
++            if (size < sizeof(DWORD)) return STATUS_BUFFER_TOO_SMALL;
++            if (buf) *(DWORD *)buf = key->u.a.bitlen;
++            return STATUS_SUCCESS;
++        }
++        FIXME( "unsupported RSA key property %s\n", debugstr_w(prop) );
++        return STATUS_NOT_IMPLEMENTED;
++
+     default:
+         FIXME( "unsupported algorithm %u\n", key->alg_id );
+         return STATUS_NOT_IMPLEMENTED;
+diff --git a/dlls/bcrypt/tests/bcrypt.c b/dlls/bcrypt/tests/bcrypt.c
+index f4850c1..6286ef4 100644
+--- a/dlls/bcrypt/tests/bcrypt.c
++++ b/dlls/bcrypt/tests/bcrypt.c
+@@ -2855,6 +2855,12 @@ static void test_RSA(void)
+     ok(size == sizeof(keylen), "got %lu\n", size);
+     ok(keylen == 2048, "got %lu\n", keylen);
+ 
++    keylen = size = 0;
++    ret = BCryptGetProperty(key, BCRYPT_KEY_LENGTH, (UCHAR *)&keylen, sizeof(keylen), &size, 0);
++    ok(ret == STATUS_SUCCESS, "got %#lx\n", ret);
++    ok(size == sizeof(keylen), "got %lu\n", size);
++    ok(keylen == 2048, "got %lu\n", keylen);
++
+     pad.pszAlgId = BCRYPT_SHA1_ALGORITHM;
+     ret = BCryptVerifySignature(key, &pad, rsaHash, sizeof(rsaHash), rsaSignature, sizeof(rsaSignature), BCRYPT_PAD_PKCS1);
+     ok(!ret, "BCryptVerifySignature failed: %#lx\n", ret);

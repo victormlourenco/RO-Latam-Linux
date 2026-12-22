@@ -51,7 +51,7 @@ To use a different GE-Proton build or a different client build without
 editing the file:
 
 ```sh
-GE_PROTON_VERSION="GE-Proton11-7" ./install.sh
+GE_PROTON_VERSION="GE-Proton11-20" ./install.sh
 CLIENT_URL="https://ro1patch.gnjoylatam.com/LIVE/client/<build>.tar" ./install.sh
 ```
 
@@ -145,6 +145,25 @@ patch:
 python3 tools/patch_wintrust.py status
 python3 tools/patch_wintrust.py restore
 ```
+
+### `tools/bcrypt`
+
+A `bcrypt.dll` for GE-Proton11-19 with one Wine fix. Since the 2026-12-22
+client patch, the login imports an RSA public key and asks for its size with
+`BCryptGetProperty(key, "KeyLength")`. Wine returns `STATUS_NOT_IMPLEMENTED`
+for RSA keys, and the client reports that it cannot connect to the server
+without ever opening a connection. The fix returns the key length in bits.
+
+- `rsa-keylength.patch` — the source change, with a test
+- `build.sh` — rebuilds both DLLs from the Wine commit GE-Proton11-19 uses
+- `original.sha256` — the official DLLs the fix may replace
+
+The DLLs only fit GE-Proton11-19: `install.sh` and `AppRun` skip them with a
+warning on any other version. Originals are kept as `bcrypt.dll.proton-orig`.
+Once GE-Proton ships this fix, this directory can be removed.
+
+Pushing a `bcrypt-v*` tag runs `.github/workflows/bcrypt-release.yml`, which
+rebuilds the DLLs from source and publishes them as a GitHub release.
 
 ## AppImage
 

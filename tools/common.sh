@@ -2,14 +2,15 @@
 #
 # This file is meant to be sourced, not executed. Callers must set two
 # variables before sourcing it:
-#   TOOLS_DIR - read-only directory holding patch_wintrust.py and steam_stub/
+#   TOOLS_DIR - read-only directory holding patch_wintrust.py, bcrypt/ and
+#               steam_stub/
 #   BASE      - writable directory GE-Proton, the wine prefix, and the
 #               game get installed into
 
 [[ -n "${TOOLS_DIR:-}" && -n "${BASE:-}" ]] \
     || { echo "common.sh: TOOLS_DIR and BASE must be set before sourcing" >&2; exit 1; }
 
-GE_PROTON_VERSION="${GE_PROTON_VERSION:-GE-Proton11-6}"
+GE_PROTON_VERSION="${GE_PROTON_VERSION:-GE-Proton11-19}"
 GE_PROTON_URL="${GE_PROTON_URL:-https://github.com/GloriousEggroll/proton-ge-custom/releases/download/$GE_PROTON_VERSION/$GE_PROTON_VERSION-x86_64.tar.gz}"
 PROTON_TARBALL="$BASE/$(basename "$GE_PROTON_URL")"
 PROTON_DIR="$BASE/${GE_PROTON_VERSION}-x86_64"
@@ -116,6 +117,38 @@ patch_wintrust() {
     python3 "$TOOLS_DIR/patch_wintrust.py" patch \
         "$PROTON_ROOT/lib/wine/i386-windows/wintrust.dll" \
         "$PROTON_ROOT/lib/wine/x86_64-windows/wintrust.dll" || fail "failed to patch wintrust.dll"
+}
+
+# Install the bcrypt.dll that answers KeyLength for RSA keys, which the login
+# needs since the 2026-12-22 client patch. Only files matching the official
+# GE-Proton build in tools/bcrypt/original.sha256 are replaced, so any other
+# GE-Proton version is left untouched.
+patch_bcrypt() {
+    local src="$TOOLS_DIR/bcrypt" sum rel arch target current
+    while read -r sum rel; do
+        arch="${rel%%/*}"
+        local targets=("$PROTON_ROOT/lib/wine/$rel")
+        # an existing prefix may hold its own copies of Wine's builtins
+        case "$arch" in
+            i386-windows)   targets+=("$WINE_DIR/drive_c/windows/syswow64/bcrypt.dll") ;;
+            x86_64-windows) targets+=("$WINE_DIR/drive_c/windows/system32/bcrypt.dll") ;;
+        esac
+        for target in "${targets[@]}"; do
+            [[ -f "$target" && ! -L "$target" ]] || continue
+            if cmp -s "$src/$rel" "$target"; then
+                echo "==> bcrypt.dll already patched: $target"
+                continue
+            fi
+            current="$(sha256sum "$target" | awk '{ print $1 }')"
+            if [[ "$current" != "$sum" ]]; then
+                echo "warning: $target is not the bcrypt.dll this fix was built for - skipping" >&2
+                continue
+            fi
+            echo "==> patching $target (RSA KeyLength)"
+            cp -p "$target" "$target.proton-orig" || fail "failed to back up $target"
+            cp --remove-destination "$src/$rel" "$target" || fail "failed to patch $target"
+        done
+    done < "$src/original.sha256"
 }
 
 setup_wine_env() {
